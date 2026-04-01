@@ -1,0 +1,22 @@
+# Production environment tfvars
+environment = "prod"
+
+primary_region   = "us-east-1"
+secondary_region = "us-west-2"
+tertiary_region  = "eu-west-1"
+
+# EKS
+eks_cluster_version     = "1.31"
+eks_node_instance_types = ["m6i.xlarge", "m6i.2xlarge"]
+eks_node_desired_size   = 3
+eks_node_min_size       = 2
+eks_node_max_size       = 10
+
+# Aurora
+aurora_instance_class         = "db.r6g.xlarge"
+aurora_primary_instance_count = 2
+aurora_replica_instance_count = 1
+
+# DNS (replace with actual values)
+domain_name     = "fintech-dr.example.com"
+hosted_zone_id  = "ZXXXXXXXXXX"

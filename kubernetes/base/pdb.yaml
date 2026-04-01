@@ -1,0 +1,10 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: fintech-api
+  namespace: fintech-dr
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: fintech-api

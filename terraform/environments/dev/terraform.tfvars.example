@@ -1,0 +1,22 @@
+# Dev environment tfvars — smaller instances, single replica
+environment = "dev"
+
+primary_region   = "us-east-1"
+secondary_region = "us-west-2"
+tertiary_region  = "eu-west-1"
+
+# EKS — smaller for dev
+eks_cluster_version     = "1.31"
+eks_node_instance_types = ["t3.large"]
+eks_node_desired_size   = 2
+eks_node_min_size       = 1
+eks_node_max_size       = 4
+
+# Aurora — smaller for dev
+aurora_instance_class         = "db.r6g.large"
+aurora_primary_instance_count = 1
+aurora_replica_instance_count = 1
+
+# DNS (replace with actual values)
+domain_name     = "dev.fintech-dr.example.com"
+hosted_zone_id  = "ZXXXXXXXXXX"

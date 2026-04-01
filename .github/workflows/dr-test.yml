@@ -1,0 +1,100 @@
+name: DR Test — Automated Disaster Recovery Drill
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'  # Every Monday at 6 AM UTC
+  workflow_dispatch:
+    inputs:
+      target_region:
+        description: 'Region to simulate failure in'
+        required: true
+        default: 'us-east-1'
+        type: choice
+        options:
+          - us-east-1
+          - us-west-2
+          - eu-west-1
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  DR_TEST_TIMEOUT: 600
+
+jobs:
+  dr-drill:
+    name: Disaster Recovery Drill
+    runs-on: ubuntu-latest
+    environment: dr-testing
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install boto3 httpx
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_OIDC_ROLE_ARN }}
+          aws-region: us-east-1
+
+      - name: Pre-DR health baseline
+        id: baseline
+        run: |
+          python scripts/dr-test.py --phase baseline \
+            --regions us-east-1,us-west-2,eu-west-1
+
+      - name: Simulate region failure
+        id: simulate
+        run: |
+          TARGET="${{ github.event.inputs.target_region || 'us-east-1' }}"
+          echo "Simulating failure in region: ${TARGET}"
+          python scripts/dr-test.py --phase simulate-failure \
+            --target-region "${TARGET}"
+
+      - name: Monitor failover
+        id: monitor
+        run: |
+          python scripts/dr-test.py --phase monitor-failover \
+            --timeout ${{ env.DR_TEST_TIMEOUT }}
+
+      - name: Validate post-failover
+        id: validate
+        run: |
+          python scripts/dr-test.py --phase validate \
+            --regions us-east-1,us-west-2,eu-west-1
+
+      - name: Restore original configuration
+        if: always()
+        run: |
+          python scripts/dr-test.py --phase restore
+
+      - name: Generate DR report
+        if: always()
+        run: |
+          python scripts/dr-test.py --phase report \
+            --output dr-drill-report.json
+
+      - name: Upload DR report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dr-drill-report-${{ github.run_id }}
+          path: dr-drill-report.json
+
+      - name: Post results to Slack
+        if: always()
+        env:
+          SLACK_WEBHOOK: ${{ secrets.SLACK_DR_WEBHOOK }}
+        run: |
+          STATUS="${{ job.status }}"
+          curl -X POST "$SLACK_WEBHOOK" \
+            -H "Content-Type: application/json" \
+            -d "{\"text\": \"DR Drill ${STATUS}: Failover from ${{ github.event.inputs.target_region || 'us-east-1' }} completed. See GitHub Actions run #${{ github.run_id }} for details.\"}"

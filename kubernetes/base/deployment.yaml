@@ -1,0 +1,146 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fintech-api
+  namespace: fintech-dr
+  labels:
+    app: fintech-api
+    component: api
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: fintech-api
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: fintech-api
+        component: api
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: fintech-api
+      terminationGracePeriodSeconds: 60
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app: fintech-api
+      containers:
+        - name: fintech-api
+          image: ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/fintech-dr-api:latest
+          ports:
+            - containerPort: 8000
+              protocol: TCP
+              name: http
+          env:
+            - name: FINTECH_ENVIRONMENT
+              valueFrom:
+                configMapKeyRef:
+                  name: fintech-config
+                  key: environment
+            - name: FINTECH_AWS_REGION
+              valueFrom:
+                configMapKeyRef:
+                  name: fintech-config
+                  key: aws_region
+            - name: FINTECH_DB_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: fintech-db-secret
+                  key: host
+            - name: FINTECH_DB_PORT
+              valueFrom:
+                secretKeyRef:
+                  name: fintech-db-secret
+                  key: port
+            - name: FINTECH_DB_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: fintech-db-secret
+                  key: database
+            - name: FINTECH_DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: fintech-db-secret
+                  key: username
+            - name: FINTECH_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: fintech-db-secret
+                  key: password
+            - name: FINTECH_DB_READ_REPLICA_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: fintech-config
+                  key: db_read_replica_host
+            - name: FINTECH_REDIS_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: fintech-redis-secret
+                  key: host
+            - name: FINTECH_REDIS_PORT
+              valueFrom:
+                secretKeyRef:
+                  name: fintech-redis-secret
+                  key: port
+            - name: FINTECH_REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: fintech-redis-secret
+                  key: password
+            - name: FINTECH_REDIS_SSL
+              value: "true"
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: 8000
+            initialDelaySeconds: 15
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+          startupProbe:
+            httpGet:
+              path: /health/live
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            failureThreshold: 12
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

@@ -1,0 +1,45 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../base
+
+namePrefix: secondary-
+
+patches:
+  - target:
+      kind: ConfigMap
+      name: fintech-config
+    patch: |
+      - op: replace
+        path: /data/aws_region
+        value: "us-west-2"
+      - op: replace
+        path: /data/db_read_replica_host
+        value: "fintech-dr-secondary.cluster-ro-xxxx.us-west-2.rds.amazonaws.com"
+  - target:
+      kind: Deployment
+      name: fintech-api
+    patch: |
+      - op: replace
+        path: /spec/replicas
+        value: 2
+      - op: replace
+        path: /spec/template/spec/containers/0/image
+        value: "ACCOUNT_ID.dkr.ecr.us-west-2.amazonaws.com/fintech-dr-api:latest"
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests/cpu
+        value: "250m"
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests/memory
+        value: "512Mi"
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/limits/cpu
+        value: "1"
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/limits/memory
+        value: "1Gi"
+
+commonLabels:
+  region: us-west-2
+  role: secondary

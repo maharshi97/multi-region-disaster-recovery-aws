@@ -1,0 +1,13 @@
+variable "environment" { type = string }
+variable "domain_name" { type = string }
+variable "hosted_zone_id" { type = string }
+variable "health_check_path" { type = string }
+variable "primary_alb_dns" { type = string }
+variable "primary_alb_zone_id" { type = string }
+variable "primary_region" { type = string }
+variable "secondary_alb_dns" { type = string }
+variable "secondary_alb_zone_id" { type = string }
+variable "secondary_region" { type = string }
+variable "tertiary_alb_dns" { type = string }
+variable "tertiary_alb_zone_id" { type = string }
+variable "tertiary_region" { type = string }

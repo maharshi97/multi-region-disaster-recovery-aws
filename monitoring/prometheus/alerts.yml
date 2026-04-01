@@ -1,0 +1,139 @@
+groups:
+  - name: fintech-dr-slo
+    rules:
+      # ──── Availability SLO: 99.99% ────
+      - alert: HighErrorRate
+        expr: |
+          (
+            sum(rate(http_requests_total{status=~"5.."}[5m])) by (region)
+            /
+            sum(rate(http_requests_total[5m])) by (region)
+          ) > 0.001
+        for: 2m
+        labels:
+          severity: critical
+          team: sre
+        annotations:
+          summary: "Error rate exceeds 0.1% SLO in {{ $labels.region }}"
+          description: "{{ $labels.region }} error rate is {{ $value | humanizePercentage }}"
+
+      - alert: HighLatencyP99
+        expr: |
+          histogram_quantile(0.99, 
+            sum(rate(http_request_duration_seconds_bucket[5m])) by (le, region)
+          ) > 1.0
+        for: 3m
+        labels:
+          severity: warning
+          team: sre
+        annotations:
+          summary: "P99 latency exceeds 1s in {{ $labels.region }}"
+          description: "P99 latency is {{ $value }}s in {{ $labels.region }}"
+
+  - name: fintech-dr-region-health
+    rules:
+      # ──── Region Health ────
+      - alert: RegionUnhealthy
+        expr: region_health_status == 0
+        for: 1m
+        labels:
+          severity: critical
+          team: sre
+          page: "true"
+        annotations:
+          summary: "Region {{ $labels.region }} service {{ $labels.service }} is UNHEALTHY"
+          description: "Immediate investigation required. DR failover may be triggered."
+          runbook: "docs/runbook-failover.md"
+
+      - alert: AllRegionsUnhealthy
+        expr: count(region_health_status == 0) == count(region_health_status)
+        for: 30s
+        labels:
+          severity: page
+          team: sre
+        annotations:
+          summary: "ALL REGIONS ARE DOWN — CRITICAL INCIDENT"
+          description: "No healthy regions detected. Manual intervention required immediately."
+
+  - name: fintech-dr-transactions
+    rules:
+      # ──── Transaction Processing ────
+      - alert: TransactionFailureRateHigh
+        expr: |
+          (
+            sum(rate(transactions_total{status="failed"}[5m])) by (region)
+            /
+            sum(rate(transactions_total[5m])) by (region)
+          ) > 0.05
+        for: 2m
+        labels:
+          severity: critical
+          team: backend
+        annotations:
+          summary: "Transaction failure rate > 5% in {{ $labels.region }}"
+          description: "{{ $value | humanizePercentage }} of transactions failing in {{ $labels.region }}"
+
+      - alert: TransactionProcessingSlowdown
+        expr: |
+          rate(transactions_total[5m]) < 100
+            and
+          rate(transactions_total[5m] offset 1h) > 1000
+        for: 5m
+        labels:
+          severity: warning
+          team: backend
+        annotations:
+          summary: "Transaction throughput dropped significantly"
+
+      - alert: NoTransactionsProcessed
+        expr: sum(rate(transactions_total[5m])) by (region) == 0
+        for: 5m
+        labels:
+          severity: critical
+          team: sre
+        annotations:
+          summary: "No transactions being processed in {{ $labels.region }}"
+
+  - name: fintech-dr-failover
+    rules:
+      # ──── Failover Events ────
+      - alert: FailoverTriggered
+        expr: increase(failover_events_total[5m]) > 0
+        labels:
+          severity: critical
+          team: sre
+          page: "true"
+        annotations:
+          summary: "DR FAILOVER: {{ $labels.from_region }} → {{ $labels.to_region }}"
+          description: "Automated failover was triggered. Verify data integrity and services."
+
+      - alert: MultipleFailoversDetected
+        expr: increase(failover_events_total[1h]) > 2
+        labels:
+          severity: page
+          team: sre
+        annotations:
+          summary: "Multiple failovers detected in 1 hour — possible flapping"
+          description: "{{ $value }} failovers in the last hour. Investigate root cause."
+
+  - name: fintech-dr-infrastructure
+    rules:
+      # ──── Database ────
+      - alert: DatabaseConnectionPoolExhausted
+        expr: active_db_connections > 18
+        for: 2m
+        labels:
+          severity: warning
+          team: backend
+        annotations:
+          summary: "DB connection pool nearly exhausted in {{ $labels.region }}"
+
+      - alert: HighReplicationLag
+        expr: aurora_replica_lag_seconds > 60
+        for: 2m
+        labels:
+          severity: critical
+          team: sre
+        annotations:
+          summary: "Aurora replication lag > 60s — RPO at risk"
+          description: "Cross-region replication lag is {{ $value }}s. RPO < 1 min SLO violated."

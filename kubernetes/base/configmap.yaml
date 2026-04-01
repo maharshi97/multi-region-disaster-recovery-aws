@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fintech-config
+  namespace: fintech-dr
+data:
+  environment: "production"
+  aws_region: "us-east-1"
+  aws_primary_region: "us-east-1"
+  aws_secondary_region: "us-west-2"
+  aws_tertiary_region: "eu-west-1"
+  db_read_replica_host: ""
+  rate_limit_requests: "1000"
+  rate_limit_window: "60"
